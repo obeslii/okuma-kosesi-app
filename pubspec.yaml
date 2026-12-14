@@ -1,0 +1,40 @@
+name: okuma_kosesi
+description: "Okuma Köşesi — 1–4. sınıf için her gün bir resimli hikâye."
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+# Flutter sürümü (STANDART §4): 3.47.8 — _otomasyon/ayarlar.json "OkumaKosesi", CLAUDE.md;
+# ci.yml ve codemagic.yaml iskelet hattında eklenecek.
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  # İçerik ../araclar/icerik_derle.py ile üretilir; elle düzenlenmez.
+  assets:
+    - assets/icerik/
+    - assets/gorsel/
+
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 800

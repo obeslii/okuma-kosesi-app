@@ -1,0 +1,24 @@
+# STANDART §1.2 (v2.7): her metin dosyası LF (ilk satır); CRLF yalnız .bat/.ps1/.cmd. Uzantı listesi tek başına yetmez (.toml, .txt, .xml, .py kaçtı).
+# Denetim: temiz kopyada `git ls-files --eol` → .bat/.ps1/.cmd dışında w/crlf yok; i/crlf yalnız -text istisnasıyla (STANDART.md'de adlı).
+# .sh/.yaml Windows'ta CRLF'e dönerse Codemagic'in macOS ajanında '\r' hatası verir.
+* text=auto eol=lf
+*.sh text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.dart text eol=lf
+*.kt text eol=lf
+*.kts text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.sql text eol=lf
+*.arb text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.jks binary
+*.png binary
+*.ttf binary
+*.otf binary
+*.jar binary
+*.pdf binary
+*.webp binary

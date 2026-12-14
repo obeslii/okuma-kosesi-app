@@ -1,0 +1,77 @@
+# STANDART: D:\Claude\Eren_Claude\_standart\GELISTIRME_STANDARDI.md §1, §6
+# Bu dosya git init'ten ÖNCE konur.
+
+# ── Genel ──
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# ── IntelliJ / Android Studio ──
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# ── Flutter / Dart ──
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+app.*.symbols
+app.*.map.json
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# ── İmzalama anahtarları — ASLA depoya girmez ──
+*.jks
+*.keystore
+android/key.properties
+**/key.properties
+android/local.properties
+local.properties
+
+# ── Mağaza ve CI kimlik bilgileri (Codemagic'e şifreli değişken olarak girilir) ──
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.certSigningRequest
+play-service-account*.json
+app-store-connect-key*.json
+.env
+.env.*
+
+# ── Çalışma birikintisi ──
+_to_delete/
+Claude outputs/
+codex/
+*.tar.gz
+*.zip
+Screenshot_*.png
+ci-rapor.txt
+android-rapor.txt
+
+# ── Test çıktıları ──
+test/golden/failures/
+test/screenshots/failures/
+docs/isbirligi/kanit/SON_KOSUM.txt
+docs/isbirligi/kanit/SON_SIMULASYON.txt
+
+# Okuma Köşesi
+.widget_preview/
