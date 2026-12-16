@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../duzen/katlanabilir.dart';
+import '../duzen/sayfalama.dart';
 import '../kapsam.dart';
 import '../tema.dart';
 import '../veri/modeller.dart';
@@ -47,21 +48,20 @@ class Okuyucu extends StatefulWidget {
 }
 
 class _OkuyucuState extends State<Okuyucu> {
-  late final List<Sayfa> _sayfalar = widget.hikaye.sayfalar();
-  late int _sayfa;
+  late final List<Sayfa> _sahneler = widget.hikaye.sayfalar();
+  List<EkranSayfasi> _ekranlar = const [];
+  String? _olcuAnahtari;
+  int _sayfa = 0;
+
+  /// Kalınan sahne; ekran ölçüsü/yazı boyu değişince sayfa buna göre yeniden bulunur.
+  int? _sahne;
   PageController? _kontrolcu;
-  DuzenTuru? _sonTur;
+
+  /// Alt çubuğun içerik yüksekliği (güvenli alan hariç).
+  static const _altYukseklik = 76.0;
 
   Hikaye get h => widget.hikaye;
-  bool get _son => _sayfa >= _sayfalar.length - 1;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_kontrolcu == null) {
-      _sayfa = Kapsam.of(context).profil.kaldigiSayfa(h.gun).clamp(0, _sayfalar.length - 1);
-    }
-  }
+  bool get _son => _sayfa >= _ekranlar.length - 1;
 
   @override
   void dispose() {
@@ -69,24 +69,42 @@ class _OkuyucuState extends State<Okuyucu> {
     super.dispose();
   }
 
-  /// Düzen değişince (katlanabilir açıldı/kapandı) sayfa korunarak yeni denetleyici kurulur.
-  PageController _denetleyici(DuzenTuru tur) {
-    if (_kontrolcu == null || _sonTur != tur) {
-      final eski = _kontrolcu;
-      _kontrolcu = PageController(initialPage: _sayfa);
-      _sonTur = tur;
-      if (eski != null) WidgetsBinding.instance.addPostFrameCallback((_) => eski.dispose());
-    }
-    return _kontrolcu!;
+  /// Metin alanının ölçüsü değiştiyse sayfaları yeniden böler, kalınan sahneyi korur.
+  void _hazirla(String tur, double genislik, double yukseklik, double yazi, bool resimUstte) {
+    final olcek = MediaQuery.textScalerOf(context);
+    final anahtar = '$tur|${genislik.round()}|${yukseklik.round()}|$yazi|${olcek.scale(10)}';
+    if (anahtar == _olcuAnahtari) return;
+    _olcuAnahtari = anahtar;
+    final satir = h.sinif == 1 ? 1.7 : 1.55;
+    _ekranlar = ekranSayfalari(
+      h,
+      _sahneler,
+      SayfaOlcusu(
+        genislik: genislik,
+        yukseklik: yukseklik,
+        metin: _metinStili(yazi, satir),
+        baslik: _baslikStili(yazi),
+        kaynak: _kaynakStili,
+        resimUstte: resimUstte,
+        olcek: olcek,
+      ),
+    );
+    _sahne ??= Kapsam.of(context).profil.kaldigiSayfa(h.gun).clamp(0, _sahneler.length - 1);
+    final bul = _ekranlar.indexWhere((e) => e.mantiksal >= _sahne!);
+    _sayfa = bul < 0 ? _ekranlar.length - 1 : bul;
+    final eski = _kontrolcu;
+    _kontrolcu = PageController(initialPage: _sayfa);
+    if (eski != null) WidgetsBinding.instance.addPostFrameCallback((_) => eski.dispose());
   }
 
   void _sayfaDegisti(int i) {
     setState(() => _sayfa = i);
-    Kapsam.of(context).profil.sayfaKaydet(h.gun, i);
+    _sahne = _ekranlar[i].mantiksal;
+    Kapsam.of(context).profil.sayfaKaydet(h.gun, _sahne!);
   }
 
   void _git(int fark) {
-    final hedef = (_sayfa + fark).clamp(0, _sayfalar.length - 1);
+    final hedef = (_sayfa + fark).clamp(0, _ekranlar.length - 1);
     _kontrolcu?.animateToPage(hedef, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
   }
 
@@ -156,86 +174,86 @@ class _OkuyucuState extends State<Okuyucu> {
     );
   }
 
+  Widget _alt() => SizedBox(
+        height: _altYukseklik + MediaQuery.paddingOf(context).bottom,
+        child: _AltCubuk(
+          sayfa: _sayfa,
+          toplam: _ekranlar.length,
+          onceki: _sayfa == 0 ? null : () => _git(-1),
+          sonraki: _son ? null : () => _git(1),
+          bitir: _son ? _bitir : null,
+        ),
+      );
+
+  Widget _sayfalar(Key key, Widget Function(EkranSayfasi s) sayfa) => PageView.builder(
+        key: key,
+        controller: _kontrolcu,
+        itemCount: _ekranlar.length,
+        onPageChanged: _sayfaDegisti,
+        itemBuilder: (c, i) => sayfa(_ekranlar[i]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final p = Kapsam.of(context).profil;
     final duzen = duzenBul(MediaQuery.of(context));
-    final kontrol = _denetleyici(duzen.tur);
+    final altH = _altYukseklik + MediaQuery.paddingOf(context).bottom;
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
         final yazi = p.yaziBoyutu(h.sinif);
-        final alt = _AltCubuk(
-          sayfa: _sayfa,
-          toplam: _sayfalar.length,
-          onceki: _sayfa == 0 ? null : () => _git(-1),
-          sonraki: _son ? null : () => _git(1),
-          bitir: _son ? _bitir : null,
-        );
 
         if (duzen.tur == DuzenTuru.masa) {
           final a = duzen.ayirac!;
           return Scaffold(
-            body: Column(
-              children: [
-                SizedBox(
-                  height: a.top,
-                  child: SafeArea(
-                    bottom: false,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(56, 8, 56, 8),
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 300),
-                              child: KeyedSubtree(
-                                key: ValueKey(_sayfa),
-                                child: _sayfalar[_sayfa].resim == null
-                                    ? _BaslikKarti(hikaye: h)
-                                    : ResimKutusu(resim: _sayfalar[_sayfa].resim!, sigdir: true),
+            body: LayoutBuilder(builder: (context, c) {
+              final metinH = c.maxHeight - a.bottom - altH;
+              _hazirla('masa', c.maxWidth, metinH, yazi, false);
+              final simdiki = _ekranlar[_sayfa];
+              return Column(
+                children: [
+                  SizedBox(
+                    height: a.top,
+                    child: SafeArea(
+                      bottom: false,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(56, 8, 56, 8),
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 300),
+                                child: KeyedSubtree(
+                                  key: ValueKey(simdiki.mantiksal),
+                                  child: simdiki.resim == null
+                                      ? _BaslikKarti(hikaye: h)
+                                      : ResimKutusu(resim: simdiki.resim!, sigdir: true),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned(left: 4, top: 4, child: BackButton(onPressed: () => Navigator.of(context).maybePop())),
-                        Positioned(
-                          right: 4,
-                          top: 4,
-                          child: Column(children: [
-                            IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
-                            IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
-                          ]),
-                        ),
-                      ],
+                          Positioned(left: 4, top: 4, child: BackButton(onPressed: () => Navigator.of(context).maybePop())),
+                          Positioned(
+                            right: 4,
+                            top: 4,
+                            child: Column(children: [
+                              IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
+                              IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
+                            ]),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(height: a.height, child: const ColoredBox(color: Renk.cizgi)),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: PageView.builder(
-                          key: const ValueKey('masa'),
-                          controller: kontrol,
-                          itemCount: _sayfalar.length,
-                          onPageChanged: _sayfaDegisti,
-                          itemBuilder: (c, i) => _MetinListesi(
-                            hikaye: h,
-                            sayfa: _sayfalar[i],
-                            ilk: i == 0,
-                            yazi: yazi,
-                            resimGoster: false,
-                          ),
-                        ),
-                      ),
-                      alt,
-                    ],
+                  SizedBox(height: a.height, child: const ColoredBox(color: Renk.cizgi)),
+                  Expanded(
+                    child: _sayfalar(ValueKey('masa$_olcuAnahtari'),
+                        (s) => _SayfaMetni(hikaye: h, sayfa: s, yazi: yazi, resimGoster: false)),
                   ),
-                ),
-              ],
-            ),
+                  _alt(),
+                ],
+              );
+            }),
           );
         }
 
@@ -248,86 +266,94 @@ class _OkuyucuState extends State<Okuyucu> {
               IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
             ],
           ),
-          body: PageView.builder(
-            key: ValueKey(duzen.tur),
-            controller: kontrol,
-            itemCount: _sayfalar.length,
-            onPageChanged: _sayfaDegisti,
-            itemBuilder: (c, i) {
-              final s = _sayfalar[i];
-              if (!kitap) {
-                return _MetinListesi(hikaye: h, sayfa: s, ilk: i == 0, yazi: yazi, resimGoster: true);
-              }
-              return IkiBolme(
-                duzen: duzen,
-                sol: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Center(
-                    child: s.resim == null ? _BaslikKarti(hikaye: h) : ResimKutusu(resim: s.resim!, sigdir: true),
-                  ),
+          body: LayoutBuilder(builder: (context, c) {
+            final metinH = c.maxHeight - altH;
+            if (kitap) {
+              final a = duzen.ayirac;
+              final sagW = a != null ? c.maxWidth - a.right : c.maxWidth * (1 - 0.48) - 1;
+              _hazirla('kitap', sagW, metinH, yazi, false);
+            } else {
+              _hazirla('tek', c.maxWidth, metinH, yazi, true);
+            }
+            return Column(
+              children: [
+                Expanded(
+                  child: _sayfalar(ValueKey('${duzen.tur}$_olcuAnahtari'), (s) {
+                    if (!kitap) return _SayfaMetni(hikaye: h, sayfa: s, yazi: yazi, resimGoster: true);
+                    return IkiBolme(
+                      duzen: duzen,
+                      sol: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Center(
+                          child: s.resim == null ? _BaslikKarti(hikaye: h) : ResimKutusu(resim: s.resim!, sigdir: true),
+                        ),
+                      ),
+                      sag: _SayfaMetni(hikaye: h, sayfa: s, yazi: yazi, resimGoster: false),
+                    );
+                  }),
                 ),
-                sag: _MetinListesi(hikaye: h, sayfa: s, ilk: i == 0, yazi: yazi, resimGoster: false),
-              );
-            },
-          ),
-          bottomNavigationBar: alt,
+                _alt(),
+              ],
+            );
+          }),
         );
       },
     );
   }
 }
 
-/// Bir sayfanın metni (dar ekranda resim de en üstte).
-class _MetinListesi extends StatelessWidget {
-  const _MetinListesi({
-    required this.hikaye,
-    required this.sayfa,
-    required this.ilk,
-    required this.yazi,
-    required this.resimGoster,
-  });
+TextStyle _metinStili(double yazi, double satir) => TextStyle(
+      fontFamily: yaziTipi,
+      fontSize: yazi,
+      height: satir,
+      color: Renk.murekkep,
+      fontWeight: FontWeight.w600,
+    );
+
+TextStyle _baslikStili(double yazi) =>
+    TextStyle(fontFamily: yaziTipi, fontSize: yazi + 6, fontWeight: FontWeight.w800, height: 1.2, color: Renk.murekkep);
+
+const _kaynakStili = TextStyle(fontFamily: yaziTipi, fontSize: 14, color: Renk.ikincil);
+
+/// Bir ekran sayfası: ekrana sığacak şekilde önceden bölünmüş metin (dar ekranda resim üstte).
+class _SayfaMetni extends StatelessWidget {
+  const _SayfaMetni({required this.hikaye, required this.sayfa, required this.yazi, required this.resimGoster});
 
   final Hikaye hikaye;
-  final Sayfa sayfa;
-  final bool ilk;
+  final EkranSayfasi sayfa;
   final double yazi;
   final bool resimGoster;
 
   @override
   Widget build(BuildContext context) {
     final satir = hikaye.sinif == 1 ? 1.7 : 1.55;
-    return Center(
+    final stil = _metinStili(yazi, satir);
+    return Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
+        constraints: const BoxConstraints(maxWidth: SayfaOlcusu.enFazlaGenislik),
+        // Ölçüm tutmazsa (ör. sistem yazı ayarı) metin kaybolmasın diye kaydırma yedek olarak durur.
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          padding: const EdgeInsets.fromLTRB(
+              SayfaOlcusu.yatayKenar, SayfaOlcusu.ustKenar, SayfaOlcusu.yatayKenar, SayfaOlcusu.altKenar),
           children: [
-            if (ilk) ...[
-              Text(hikaye.baslik, style: TextStyle(fontSize: yazi + 6, fontWeight: FontWeight.w800, height: 1.2)),
+            if (sayfa.baslik) ...[
+              Text(hikaye.baslik, style: _baslikStili(yazi)),
               if (hikaye.kaynak.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(hikaye.kaynak, style: const TextStyle(fontSize: 14, color: Renk.ikincil)),
+                  padding: const EdgeInsets.only(top: SayfaOlcusu.kaynakUstBosluk),
+                  child: Text(hikaye.kaynak, style: _kaynakStili),
                 ),
-              const SizedBox(height: 14),
+              const SizedBox(height: SayfaOlcusu.baslikAltBosluk),
             ],
-            if (resimGoster && sayfa.resim != null) ...[
+            if (resimGoster && sayfa.resimUstte) ...[
               ResimKutusu(resim: sayfa.resim!),
-              const SizedBox(height: 16),
+              const SizedBox(height: SayfaOlcusu.resimAltBosluk),
             ],
-            for (final p in sayfa.paragraflar)
+            for (final p in sayfa.parcalar)
               Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Text(
-                  p.metin,
-                  style: TextStyle(
-                    fontSize: yazi,
-                    height: satir,
-                    color: Renk.murekkep,
-                    fontWeight: FontWeight.w600,
-                    fontStyle: p.italik ? FontStyle.italic : FontStyle.normal,
-                  ),
-                ),
+                padding: const EdgeInsets.only(bottom: SayfaOlcusu.paragrafArasi),
+                child: Text(p.metin, style: p.italik ? stil.copyWith(fontStyle: FontStyle.italic) : stil),
               ),
           ],
         ),
@@ -428,7 +454,7 @@ class _AltCubuk extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
         child: Row(
           children: [
             IconButton.filledTonal(
