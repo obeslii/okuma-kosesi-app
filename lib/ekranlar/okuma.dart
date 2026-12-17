@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../duzen/katlanabilir.dart';
@@ -52,13 +54,18 @@ class _OkuyucuState extends State<Okuyucu> {
   List<EkranSayfasi> _ekranlar = const [];
   String? _olcuAnahtari;
   int _sayfa = 0;
+  SayfaOlcusu? _olcu;
+  double _yazi = 20;
 
   /// Kalınan sahne; ekran ölçüsü/yazı boyu değişince sayfa buna göre yeniden bulunur.
   int? _sahne;
   PageController? _kontrolcu;
 
-  /// Alt çubuğun içerik yüksekliği (güvenli alan hariç).
-  static const _altYukseklik = 76.0;
+  /// Alt çubuğun içerik yüksekliği (güvenli alan hariç); kısa ekranda küçülür.
+  static double _altYukseklik(bool kisa) => kisa ? 58.0 : 76.0;
+
+  /// Kısa ekran: Flip kapak ekranı, yatay telefon, masa duruşunun alt yarısı.
+  static bool _kisaMi(double yukseklik) => yukseklik < 600;
 
   Hikaye get h => widget.hikaye;
   bool get _son => _sayfa >= _ekranlar.length - 1;
@@ -72,23 +79,24 @@ class _OkuyucuState extends State<Okuyucu> {
   /// Metin alanının ölçüsü değiştiyse sayfaları yeniden böler, kalınan sahneyi korur.
   void _hazirla(String tur, double genislik, double yukseklik, double yazi, bool resimUstte) {
     final olcek = MediaQuery.textScalerOf(context);
+    // Dar ekranda (Flip/Fold kapak) satıra en az ~4-5 kelime sığsın diye yazı boyu sınırlanır.
+    final sutun = math.min(genislik, SayfaOlcusu.enFazlaGenislik) - 2 * SayfaOlcusu.yatayKenar;
+    yazi = math.min(yazi, math.max(16.0, sutun / 12));
     final anahtar = '$tur|${genislik.round()}|${yukseklik.round()}|$yazi|${olcek.scale(10)}';
     if (anahtar == _olcuAnahtari) return;
     _olcuAnahtari = anahtar;
+    _yazi = yazi;
     final satir = h.sinif == 1 ? 1.7 : 1.55;
-    _ekranlar = ekranSayfalari(
-      h,
-      _sahneler,
-      SayfaOlcusu(
-        genislik: genislik,
-        yukseklik: yukseklik,
-        metin: _metinStili(yazi, satir),
-        baslik: _baslikStili(yazi),
-        kaynak: _kaynakStili,
-        resimUstte: resimUstte,
-        olcek: olcek,
-      ),
+    _olcu = SayfaOlcusu(
+      genislik: genislik,
+      yukseklik: yukseklik,
+      metin: _metinStili(yazi, satir),
+      baslik: _baslikStili(yazi),
+      kaynak: _kaynakStili,
+      resimUstte: resimUstte,
+      olcek: olcek,
     );
+    _ekranlar = ekranSayfalari(h, _sahneler, _olcu!);
     _sahne ??= Kapsam.of(context).profil.kaldigiSayfa(h.gun).clamp(0, _sahneler.length - 1);
     final bul = _ekranlar.indexWhere((e) => e.mantiksal >= _sahne!);
     _sayfa = bul < 0 ? _ekranlar.length - 1 : bul;
@@ -174,9 +182,10 @@ class _OkuyucuState extends State<Okuyucu> {
     );
   }
 
-  Widget _alt() => SizedBox(
-        height: _altYukseklik + MediaQuery.paddingOf(context).bottom,
+  Widget _alt(bool kisa) => SizedBox(
+        height: _altYukseklik(kisa) + MediaQuery.paddingOf(context).bottom,
         child: _AltCubuk(
+          kisa: kisa,
           sayfa: _sayfa,
           toplam: _ekranlar.length,
           onceki: _sayfa == 0 ? null : () => _git(-1),
@@ -197,7 +206,7 @@ class _OkuyucuState extends State<Okuyucu> {
   Widget build(BuildContext context) {
     final p = Kapsam.of(context).profil;
     final duzen = duzenBul(MediaQuery.of(context));
-    final altH = _altYukseklik + MediaQuery.paddingOf(context).bottom;
+    final ekranH = MediaQuery.sizeOf(context).height;
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
@@ -207,7 +216,9 @@ class _OkuyucuState extends State<Okuyucu> {
           final a = duzen.ayirac!;
           return Scaffold(
             body: LayoutBuilder(builder: (context, c) {
-              final metinH = c.maxHeight - a.bottom - altH;
+              final altYari = c.maxHeight - a.bottom;
+              final kisa = _kisaMi(altYari + 180);
+              final metinH = altYari - _altYukseklik(kisa) - MediaQuery.paddingOf(context).bottom;
               _hazirla('masa', c.maxWidth, metinH, yazi, false);
               final simdiki = _ekranlar[_sayfa];
               return Column(
@@ -248,9 +259,9 @@ class _OkuyucuState extends State<Okuyucu> {
                   SizedBox(height: a.height, child: const ColoredBox(color: Renk.cizgi)),
                   Expanded(
                     child: _sayfalar(ValueKey('masa$_olcuAnahtari'),
-                        (s) => _SayfaMetni(hikaye: h, sayfa: s, yazi: yazi, resimGoster: false)),
+                        (s) => _SayfaMetni(hikaye: h, sayfa: s, yazi: _yazi, olcu: _olcu!, resimGoster: false)),
                   ),
-                  _alt(),
+                  _alt(kisa),
                 ],
               );
             }),
@@ -258,8 +269,11 @@ class _OkuyucuState extends State<Okuyucu> {
         }
 
         final kitap = duzen.tur == DuzenTuru.kitap;
+        final kisa = _kisaMi(ekranH);
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: kisa ? 44 : null,
+            titleTextStyle: kisa ? Theme.of(context).appBarTheme.titleTextStyle?.copyWith(fontSize: 16) : null,
             title: Text(h.baslik, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
@@ -267,7 +281,7 @@ class _OkuyucuState extends State<Okuyucu> {
             ],
           ),
           body: LayoutBuilder(builder: (context, c) {
-            final metinH = c.maxHeight - altH;
+            final metinH = c.maxHeight - _altYukseklik(kisa) - MediaQuery.paddingOf(context).bottom;
             if (kitap) {
               final a = duzen.ayirac;
               final sagW = a != null ? c.maxWidth - a.right : c.maxWidth * (1 - 0.48) - 1;
@@ -279,7 +293,7 @@ class _OkuyucuState extends State<Okuyucu> {
               children: [
                 Expanded(
                   child: _sayfalar(ValueKey('${duzen.tur}$_olcuAnahtari'), (s) {
-                    if (!kitap) return _SayfaMetni(hikaye: h, sayfa: s, yazi: yazi, resimGoster: true);
+                    if (!kitap) return _SayfaMetni(hikaye: h, sayfa: s, yazi: _yazi, olcu: _olcu!, resimGoster: true);
                     return IkiBolme(
                       duzen: duzen,
                       sol: Padding(
@@ -288,11 +302,11 @@ class _OkuyucuState extends State<Okuyucu> {
                           child: s.resim == null ? _BaslikKarti(hikaye: h) : ResimKutusu(resim: s.resim!, sigdir: true),
                         ),
                       ),
-                      sag: _SayfaMetni(hikaye: h, sayfa: s, yazi: yazi, resimGoster: false),
+                      sag: _SayfaMetni(hikaye: h, sayfa: s, yazi: _yazi, olcu: _olcu!, resimGoster: false),
                     );
                   }),
                 ),
-                _alt(),
+                _alt(kisa),
               ],
             );
           }),
@@ -317,17 +331,24 @@ const _kaynakStili = TextStyle(fontFamily: yaziTipi, fontSize: 14, color: Renk.i
 
 /// Bir ekran sayfası: ekrana sığacak şekilde önceden bölünmüş metin (dar ekranda resim üstte).
 class _SayfaMetni extends StatelessWidget {
-  const _SayfaMetni({required this.hikaye, required this.sayfa, required this.yazi, required this.resimGoster});
+  const _SayfaMetni({required this.hikaye, required this.sayfa, required this.yazi, required this.olcu, required this.resimGoster});
 
   final Hikaye hikaye;
   final EkranSayfasi sayfa;
   final double yazi;
+  final SayfaOlcusu olcu;
   final bool resimGoster;
 
   @override
   Widget build(BuildContext context) {
     final satir = hikaye.sinif == 1 ? 1.7 : 1.55;
     final stil = _metinStili(yazi, satir);
+    if (sayfa.tamResim) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Center(child: ResimKutusu(resim: sayfa.resim!, sigdir: true)),
+      );
+    }
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -347,7 +368,12 @@ class _SayfaMetni extends StatelessWidget {
               const SizedBox(height: SayfaOlcusu.baslikAltBosluk),
             ],
             if (resimGoster && sayfa.resimUstte) ...[
-              ResimKutusu(resim: sayfa.resim!),
+              SizedBox(
+                height: olcu.resimYuksekligi,
+                child: olcu.resimYuksekligi >= olcu.sutun * 2 / 3 - 0.5
+                    ? ResimKutusu(resim: sayfa.resim!)
+                    : Center(child: ResimKutusu(resim: sayfa.resim!, sigdir: true)),
+              ),
               const SizedBox(height: SayfaOlcusu.resimAltBosluk),
             ],
             for (final p in sayfa.parcalar)
@@ -441,8 +467,9 @@ class _ResimBuyut extends StatelessWidget {
 }
 
 class _AltCubuk extends StatelessWidget {
-  const _AltCubuk({required this.sayfa, required this.toplam, this.onceki, this.sonraki, this.bitir});
+  const _AltCubuk({required this.sayfa, required this.toplam, this.kisa = false, this.onceki, this.sonraki, this.bitir});
 
+  final bool kisa;
   final int sayfa;
   final int toplam;
   final VoidCallback? onceki;
@@ -459,7 +486,8 @@ class _AltCubuk extends StatelessWidget {
           children: [
             IconButton.filledTonal(
               tooltip: 'Önceki sayfa',
-              iconSize: 30,
+              iconSize: kisa ? 24 : 30,
+              visualDensity: kisa ? VisualDensity.compact : null,
               onPressed: onceki,
               icon: const Icon(Icons.chevron_left_rounded),
             ),
@@ -492,7 +520,8 @@ class _AltCubuk extends StatelessWidget {
             else
               IconButton.filled(
                 tooltip: 'Sonraki sayfa',
-                iconSize: 30,
+                iconSize: kisa ? 24 : 30,
+                visualDensity: kisa ? VisualDensity.compact : null,
                 onPressed: sonraki,
                 icon: const Icon(Icons.chevron_right_rounded),
               ),

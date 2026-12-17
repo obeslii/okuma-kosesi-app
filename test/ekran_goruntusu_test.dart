@@ -111,4 +111,39 @@ void main() {
     await ciz(t, yatayAcik, const [], const OkumaEkrani(gun: 3));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('ekran/yatay_okuma.png'));
   });
+
+  // Katlanabilir çeşitleri (mantıksal dp): Flip kapak (kısa), Flip açık (uzun), Flip masa,
+  // Fold kapak (uzun-dar), Fold iç (kareye yakın, dikey katlama), Fold iç yatay masa, yatay telefon.
+  final cihazlar = <String, (Size, List<DisplayFeature>)>{
+    'flip_kapak': (const Size(340, 360), const []),
+    'flip_acik': (const Size(412, 1004), const []),
+    'flip_masa': (const Size(412, 1004), const [
+      DisplayFeature(bounds: Rect.fromLTWH(0, 490, 412, 0), type: DisplayFeatureType.fold, state: DisplayFeatureState.postureHalfOpened),
+    ]),
+    'fold_kapak': (const Size(369, 905), const []),
+    'fold_ic': (const Size(707, 823), const [
+      DisplayFeature(bounds: Rect.fromLTWH(353, 0, 0, 823), type: DisplayFeatureType.fold, state: DisplayFeatureState.postureFlat),
+    ]),
+    'fold_ic_masa': (const Size(823, 707), const [
+      DisplayFeature(bounds: Rect.fromLTWH(0, 353, 823, 0), type: DisplayFeatureType.fold, state: DisplayFeatureState.postureHalfOpened),
+    ]),
+    'yatay_telefon': (const Size(915, 412), const []),
+  };
+  for (final c in cihazlar.entries) {
+    testWidgets('cihaz ${c.key} kitaplık', (t) async {
+      await ciz(t, c.value.$1, c.value.$2, const AnaSayfa());
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('ekran/cihaz_${c.key}_kitaplik.png'));
+    });
+    for (final sayfa in [0, 1, 2]) {
+      testWidgets('cihaz ${c.key} okuma $sayfa', (t) async {
+        await ciz(t, c.value.$1, c.value.$2, const OkumaEkrani(gun: 3));
+        for (var i = 0; i < sayfa; i++) {
+          await t.tap(find.byTooltip('Sonraki sayfa'));
+          await t.pumpAndSettle();
+        }
+        await resimleriYukle(t);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('ekran/cihaz_${c.key}_okuma$sayfa.png'));
+      });
+    }
+  }
 }

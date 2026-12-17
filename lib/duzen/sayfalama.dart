@@ -14,7 +14,11 @@ class EkranSayfasi {
     required this.baslik,
     required this.parcalar,
     required this.devam,
+    this.tamResim = false,
   });
+
+  /// Çok kısa ekranda resim kendi sayfasında tek başına gösterilir.
+  final bool tamResim;
 
   /// Ait olduğu sahnenin sırası (ilerleme kaydı bununla tutulur).
   final int mantiksal;
@@ -66,6 +70,12 @@ class SayfaOlcusu {
   /// Metin sütununun gerçek genişliği.
   double get sutun => math.min(genislik, enFazlaGenislik) - 2 * yatayKenar;
 
+  /// Dar düzende metnin üstündeki resmin yüksekliği: ekranın en fazla %42'si.
+  double get resimYuksekligi => math.min(sutun * 2 / 3, yukseklik * 0.42);
+
+  /// Resim metnin üstüne sığmayacak kadar kısa ekran: resim ayrı sayfaya geçer.
+  bool get resimAyriSayfa => resimUstte && resimYuksekligi < 120;
+
   TextStyle stil(bool italik) => italik ? metin.copyWith(fontStyle: FontStyle.italic) : metin;
 }
 
@@ -89,7 +99,11 @@ List<EkranSayfasi> ekranSayfalari(Hikaye h, List<Sayfa> sahneler, SayfaOlcusu o)
   for (var i = 0; i < sahneler.length; i++) {
     final s = sahneler[i];
     final baslikVar = i == 0;
-    final resimUst = o.resimUstte && s.resim != null;
+    final resimUst = o.resimUstte && s.resim != null && !o.resimAyriSayfa;
+    if (o.resimUstte && s.resim != null && o.resimAyriSayfa) {
+      sonuc.add(EkranSayfasi(
+          mantiksal: i, resim: s.resim, resimUstte: false, baslik: false, parcalar: const [], devam: false, tamResim: true));
+    }
     var parca = <ParagrafBlogu>[];
     var ilk = true;
     var devam = false;
@@ -98,7 +112,7 @@ List<EkranSayfasi> ekranSayfalari(Hikaye h, List<Sayfa> sahneler, SayfaOlcusu o)
       kalan -= _yukseklik(h.baslik, o.baslik, w, o.olcek) + SayfaOlcusu.baslikAltBosluk;
       if (h.kaynak.isNotEmpty) kalan -= SayfaOlcusu.kaynakUstBosluk + _yukseklik(h.kaynak, o.kaynak, w, o.olcek);
     }
-    if (resimUst) kalan -= w * 2 / 3 + SayfaOlcusu.resimAltBosluk;
+    if (resimUst) kalan -= o.resimYuksekligi + SayfaOlcusu.resimAltBosluk;
 
     void kapat({bool sonrakiDevam = false}) {
       sonuc.add(EkranSayfasi(
@@ -164,7 +178,7 @@ List<EkranSayfasi> ekranSayfalari(Hikaye h, List<Sayfa> sahneler, SayfaOlcusu o)
         metin = metin.substring(kes).trimLeft();
       }
     }
-    if (parca.isNotEmpty || ilk) kapat();
+    if (parca.isNotEmpty || (ilk && (resimUst || baslikVar || !o.resimAyriSayfa))) kapat();
   }
   return sonuc;
 }
