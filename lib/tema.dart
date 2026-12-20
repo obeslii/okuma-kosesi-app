@@ -32,6 +32,8 @@ ThemeData uygulamaTemasi() {
     useMaterial3: true,
     colorScheme: renkler,
     fontFamily: yaziTipi,
+    // Emoji (🔥📚🔖) için; cihazda sistem zaten bulur, adı Android'in emoji yazı tipi.
+    fontFamilyFallback: const ['Noto Color Emoji'],
     scaffoldBackgroundColor: Renk.zemin,
     appBarTheme: const AppBarTheme(
       backgroundColor: Renk.zemin,

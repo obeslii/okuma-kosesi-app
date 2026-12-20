@@ -40,7 +40,8 @@ void main() {
         }));
     testWidgets('$ad 4 arama', (t) => goruntu(t, const AramaEkrani(), '4_arama', sonra: () async {
           await t.enterText(find.byType(TextField), 'tilki');
-          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
+          await t.pump(const Duration(milliseconds: 300));
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
           await t.pumpAndSettle();
         }));
     testWidgets('$ad 5 kaydettiklerim', (t) => goruntu(t, const KaydedilenlerEkrani(), '5_kaydettiklerim'));

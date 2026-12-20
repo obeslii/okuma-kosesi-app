@@ -22,6 +22,17 @@ Future<void> yaziTipleri() async {
     y.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Nunito-$a.ttf').readAsBytesSync())));
   }
   await y.load();
+  // Simgeler ve emoji kutu görünmesin diye (mağaza görüntüleri): SDK'nın Material
+  // simge yazı tipi ve Windows emoji yazı tipi, varsa.
+  final kok = Platform.environment['FLUTTER_ROOT'];
+  final simge = File('$kok/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (kok != null && simge.existsSync()) {
+    await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(simge.readAsBytesSync())))).load();
+  }
+  final emoji = File('C:/Windows/Fonts/seguiemj.ttf');
+  if (emoji.existsSync()) {
+    await (FontLoader('Noto Color Emoji')..addFont(Future.value(ByteData.sublistView(emoji.readAsBytesSync())))).load();
+  }
 }
 
 Future<void> resimleriYukle(WidgetTester t) async {

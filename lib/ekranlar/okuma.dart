@@ -10,6 +10,10 @@ import '../tema.dart';
 import '../veri/modeller.dart';
 
 /// Bir günün hikâyesi, sayfa sayfa. Her sayfa bir resim ve ona ait paragraflardır.
+/// Seslendirme gelene kadar "Dinle" düğmesi gizli: mağazada "yakında" gösteren
+/// düğme yer tutucu sayılıp reddedilebilir (App Store 2.2).
+const sesHazir = false;
+
 class OkumaEkrani extends StatefulWidget {
   const OkumaEkrani({super.key, required this.gun});
 
@@ -267,7 +271,7 @@ class _OkuyucuState extends State<Okuyucu> {
                             top: 4,
                             child: Column(children: [
                               _kayitDugmesi(p),
-                              IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
+                              if (sesHazir) IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
                               IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
                             ]),
                           ),
@@ -296,7 +300,7 @@ class _OkuyucuState extends State<Okuyucu> {
             title: Text(h.baslik, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               _kayitDugmesi(p),
-              IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
+              if (sesHazir) IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
               IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
             ],
           ),
