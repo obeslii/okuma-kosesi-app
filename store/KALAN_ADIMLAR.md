@@ -11,7 +11,7 @@ Dosyalar: `store/magaza_metinleri.md`, `store/inceleme_notu.md`, `store/goruntu/
 - [ ] Özel GitHub deposu `okuma-kosesi-app` → push. GitHub Pages yalnız `site/` için (veya ayrı herkese açık depo); URL: gizlilik politikası adresi.
 
 ## Google Play (mob.app.dev.61@gmail.com)
-- [ ] Uygulama oluştur: ad "Okuma Köşesi: Günlük Hikâye", Türkçe, uygulama, ücretsiz. Paket: `com.kapimacerasi.okumakosesi`
+- [ ] Uygulama oluştur: ad "Okuma Köşesi: Masal ve Destan", Türkçe, uygulama, ücretsiz. Paket: `com.kapimacerasi.okumakosesi`
 - [ ] Mağaza listelemesi: `magaza_metinleri.md`; 512 simge; öne çıkan görsel `play-one-cikan-1024x500.png` (seçilen simgeyle yeniden üretilecek); telefon görüntüleri `goruntu/android_*`, 7"/10" tablet için `goruntu/ipad_*`
 - [ ] Gizlilik politikası URL'si
 - [ ] İçerik derecelendirmesi (IARC) — `inceleme_notu.md`
@@ -24,7 +24,7 @@ Dosyalar: `store/magaza_metinleri.md`, `store/inceleme_notu.md`, `store/goruntu/
 
 ## App Store (okan.besli@gmail.com, takım 6JFJSPKZ64)
 - [ ] Identifiers: Bundle ID `com.kapimacerasi.okumakosesi`
-- [ ] Yeni uygulama: ad "Okuma Köşesi: Günlük Hikâye" (başkası almışsa "Okuma Köşesi – 1-4. Sınıf"), birincil dil Türkçe, SKU `okumakosesi-tr-001`
+- [ ] Yeni uygulama: ad "Okuma Köşesi: Masal ve Destan", birincil dil Türkçe, SKU `okumakosesi-tr-001`
 - [ ] Apple ID numarası → `codemagic.yaml` içindeki `<<APPLE_ID>>` (APP_STORE_APPLE_ID)
 - [ ] App Information: alt başlık, kategori Education, **Made for Kids: 6–8**, yaş derecelendirmesi anketi (hepsi "yok"; Parental Controls: Hayır)
 - [ ] Fiyat: ücretsiz, tüm ülkeler

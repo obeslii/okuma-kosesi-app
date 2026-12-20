@@ -1,6 +1,6 @@
 // Mağaza ekran görüntüleri (_standart §11): gerçek içerikle, aynı örnek kayıttan.
 // Yalnız elle: flutter test --tags screenshot --update-goldens test/magaza_goruntusu_test.dart
-// Çıktı: store/goruntu/<cihaz>_<n>.png (iPhone 6.9" 1320x2868, iPad 13" 2064x2752, Android 1080x2340)
+// Çıktı: store/goruntu/<cihaz>_<n>.png (iPhone 6.9" 1320x2868, iPad 13" 2064x2752, Android 1080x1920 (Play: en çok 2:1))
 @Tags(['screenshot'])
 library;
 
@@ -21,7 +21,7 @@ void main() {
   const cihazlar = [
     ('iphone', Size(440, 956), 3.0),
     ('ipad', Size(1032, 1376), 2.0),
-    ('android', Size(411.4, 891.4), 2.625),
+    ('android', Size(411.43, 731.43), 2.625),
   ];
 
   for (final (ad, boyut, oran) in cihazlar) {
