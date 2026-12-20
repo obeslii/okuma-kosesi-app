@@ -1,0 +1,301 @@
+# STANDART: D:\Claude\Eren_Claude\_standart\GELISTIRME_STANDARDI.md §1, §4
+name: CI
+
+# Bu iş akışı her push'ta analizi ve testleri koşar, sonucu okunabilir bir
+# rapor hâline getirip `ci-results` dalına yazar. Rapor dala yazıldığı için
+# GitHub API'sine ihtiyaç duymadan salt git ile okunabilir.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:            # v2 §3: belge/mağaza değişikliği CI dakikası harcamaz
+      - 'docs/isbirligi/**'  # testler bu klasörlerden GİRDİ okumaz (yalnız çıktı yazabilir)
+      - 'docs/gozlem/**'
+      - 'store/**'
+      - '**.md'
+  pull_request:
+    branches: [main]
+    paths-ignore:            # v2 §3: belge/mağaza değişikliği CI dakikası harcamaz
+      - 'docs/isbirligi/**'  # testler bu klasörlerden GİRDİ okumaz (yalnız çıktı yazabilir)
+      - 'docs/gozlem/**'
+      - 'store/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.8"  # codemagic.yaml ile AYNI
+
+jobs:
+  analyze-test:
+    name: Analiz ve testler
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Kodu çek
+        uses: actions/checkout@v4
+
+      - name: Flutter kurulumu
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Sürüm bilgisi
+        run: flutter --version 2>&1 | tee flutter-version.log
+
+      - name: Bağımlılıkları çek
+        id: pubget
+        run: |
+          set +e
+          flutter pub get > pubget.log 2>&1
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          cat pubget.log
+          exit 0
+
+      - name: Statik analiz
+        id: analyze
+        run: |
+          set +e
+          flutter analyze > analyze.log 2>&1
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          cat analyze.log
+          exit 0
+
+      - name: Testler
+        id: tests
+        run: |
+          set +e
+          # Mağaza ekran görüntüleri regresyon testi değil; soru ekranı
+          # rastgele içerik ürettiği için her koşumda farklı çıkar.
+          # simulasyon: tam koşum uzun sürer; CI'da yalnız etiketsiz duman
+          # testi koşar. Etiket üç yerde dışlanıyor: burası, codemagic.yaml,
+          # kos-testler.bat (GELISTIRME_STANDARDI.md §4).
+          flutter test --reporter expanded --exclude-tags "screenshot || simulasyon" \
+            > test.log 2>&1
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          cat test.log
+          exit 0
+
+      - name: Raporu oluştur
+        if: always()
+        run: |
+          durum() { [ "$1" = "0" ] && echo "BAŞARILI" || echo "BAŞARISIZ (çıkış kodu $1)"; }
+
+          {
+            echo "# CI Raporu"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Dal: \`${GITHUB_REF_NAME}\`"
+            echo "- Koşum: ${GITHUB_RUN_NUMBER} (${GITHUB_RUN_ID})"
+            echo "- Zaman (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo "- Flutter: ${FLUTTER_VERSION}"
+            echo
+            echo "## Özet"
+            echo
+            echo "| Adım | Sonuç |"
+            echo "| --- | --- |"
+            echo "| pub get | $(durum '${{ steps.pubget.outputs.rc }}') |"
+            echo "| analyze | $(durum '${{ steps.analyze.outputs.rc }}') |"
+            echo "| test | $(durum '${{ steps.tests.outputs.rc }}') |"
+            echo
+            echo "## Commit mesajı"
+            echo
+            echo '```'
+            git log -1 --pretty=%B
+            echo '```'
+            echo
+            echo "## flutter pub get"
+            echo
+            echo '```'
+            tail -n 60 pubget.log 2>/dev/null || echo "(çıktı yok)"
+            echo '```'
+            echo
+            echo "## flutter analyze"
+            echo
+            echo '```'
+            tail -n 200 analyze.log 2>/dev/null || echo "(çıktı yok)"
+            echo '```'
+            echo
+            echo "## flutter test"
+            echo
+            echo '```'
+            tail -n 400 test.log 2>/dev/null || echo "(çıktı yok)"
+            echo '```'
+          } > ci-report.md
+
+          cat ci-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sonuçları ci-results dalına yaz
+        if: always()
+        run: |
+          OUT=$(mktemp -d)
+          cp ci-report.md "$OUT/" 2>/dev/null || true
+          mkdir -p "$OUT/logs"
+          cp flutter-version.log pubget.log analyze.log test.log "$OUT/logs/" 2>/dev/null || true
+
+          # Golden test başarısız olduysa fark görselleri de taşınsın —
+          # böylece arayüz bozulması gözle incelenebilir.
+          if [ -d test/failures ]; then
+            cp -r test/failures "$OUT/golden-failures"
+          fi
+
+          cd "$OUT"
+          git init -q -b ci-results
+          git -c user.name="CI" -c user.email="ci@users.noreply.github.com" add -A
+          git -c user.name="CI" -c user.email="ci@users.noreply.github.com" \
+            commit -qm "CI #${GITHUB_RUN_NUMBER} — ${GITHUB_SHA:0:7} — analyze:${{ steps.analyze.outputs.rc }} test:${{ steps.tests.outputs.rc }}"
+          git push -f \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            ci-results
+
+      - name: Sonucu değerlendir
+        if: always()
+        run: |
+          fail=0
+          [ "${{ steps.pubget.outputs.rc }}" = "0" ] || fail=1
+          [ "${{ steps.analyze.outputs.rc }}" = "0" ] || fail=1
+          [ "${{ steps.tests.outputs.rc }}" = "0" ] || fail=1
+          exit $fail
+
+  android-build:
+    name: Android derleme
+    # v2 §3: dakika tasarrufu — yalnız elle (Actions > CI > Run workflow).
+    # Yayın öncesi release AAB köprüyle yerelde de doğrulanır.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Kodu çek
+        uses: actions/checkout@v4
+
+      - name: Java kurulumu
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter kurulumu
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Bağımlılıkları çek
+        run: flutter pub get
+
+      - name: AAB derle
+        id: aab
+        run: |
+          set +e
+          flutter build appbundle --release > android-build.log 2>&1
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          tail -n 120 android-build.log
+          exit 0
+
+      - name: AAB manifestini doğrula
+        if: always()
+        run: |
+          # Gradle kaynağında ne yazdığı değil, paketin içinde ne olduğu önemli
+          # — Play'in denetlediği değer bu. bundletool, AAB'nin protobuf
+          # manifestini okunabilir hâle getirir.
+          set +e
+          : > targetsdk.txt
+          AAB=build/app/outputs/bundle/release/app-release.aab
+
+          if [ -f "$AAB" ]; then
+            curl -sSL -o /tmp/bundletool.jar \
+              https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+            if [ -s /tmp/bundletool.jar ]; then
+              java -jar /tmp/bundletool.jar dump manifest --bundle="$AAB" > /tmp/manifest.xml 2>/tmp/bt.err
+              if [ -s /tmp/manifest.xml ]; then
+                echo "kaynak: bundletool (AAB içi manifest)" >> targetsdk.txt
+                grep -oE 'targetSdkVersion="[^"]*"' /tmp/manifest.xml | head -1 >> targetsdk.txt
+                grep -oE 'minSdkVersion="[^"]*"' /tmp/manifest.xml | head -1 >> targetsdk.txt
+                grep -oE 'versionCode="[^"]*"' /tmp/manifest.xml | head -1 >> targetsdk.txt
+                grep -oE 'versionName="[^"]*"' /tmp/manifest.xml | head -1 >> targetsdk.txt
+                grep -oE '<uses-permission[^>]*>' /tmp/manifest.xml >> targetsdk.txt
+              else
+                echo "bundletool çıktı üretmedi:" >> targetsdk.txt
+                head -5 /tmp/bt.err >> targetsdk.txt
+              fi
+            fi
+          else
+            echo "(AAB yok)" >> targetsdk.txt
+          fi
+
+          # Yedek kaynak: ara manifest dosyaları
+          echo "" >> targetsdk.txt
+          echo "ara manifestlerdeki uses-sdk satırları:" >> targetsdk.txt
+          find build -name AndroidManifest.xml -path '*intermediates*' 2>/dev/null \
+            | head -8 | while read -r m; do
+                line=$(grep -o '<uses-sdk[^>]*>' "$m" | head -1)
+                [ -n "$line" ] && echo "  ${m#build/}: $line" >> targetsdk.txt
+              done
+
+          cat targetsdk.txt
+          exit 0
+
+      - name: Derleme özeti
+        if: always()
+        run: |
+          {
+            echo "# Android derleme"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Sonuç: $([ '${{ steps.aab.outputs.rc }}' = '0' ] && echo BAŞARILI || echo BAŞARISIZ)"
+            echo
+            echo "## Üretilen dosya"
+            echo '```'
+            ls -la build/app/outputs/bundle/release/ 2>/dev/null || echo "(AAB üretilmedi)"
+            echo '```'
+            echo
+            echo "## Pakete gömülen SDK sürümleri (birleştirilmiş manifest)"
+            echo '```'
+            cat targetsdk.txt 2>/dev/null || echo "(okunamadı)"
+            echo '```'
+            echo
+            echo "## Gradle yapılandırması"
+            echo '```'
+            grep -E 'compileSdk|targetSdk|minSdk|playHedefApi' android/app/build.gradle.kts || true
+            echo '```'
+            echo
+            echo "## Derleme çıktısı (son 200 satır)"
+            echo '```'
+            tail -n 200 android-build.log 2>/dev/null || echo "(çıktı yok)"
+            echo '```'
+          } > android-report.md
+          cat android-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Raporu android-results dalına yaz
+        if: always()
+        run: |
+          OUT=$(mktemp -d)
+          cp android-report.md "$OUT/" 2>/dev/null || true
+          cp android-build.log "$OUT/" 2>/dev/null || true
+          cd "$OUT"
+          git init -q -b android-results
+          git -c user.name="CI" -c user.email="ci@users.noreply.github.com" add -A
+          git -c user.name="CI" -c user.email="ci@users.noreply.github.com" \
+            commit -qm "Android #${GITHUB_RUN_NUMBER} — ${GITHUB_SHA:0:7} — rc:${{ steps.aab.outputs.rc }}"
+          git push -f \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" \
+            android-results
+
+      - name: Sonucu değerlendir
+        if: always()
+        run: exit ${{ steps.aab.outputs.rc }}

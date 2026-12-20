@@ -8,6 +8,7 @@ class Profil extends ChangeNotifier {
     _yaziCarpani = _tercih?.getDouble('yazi_carpani') ?? 1.0;
     _okunanlar.addAll((_tercih?.getStringList('okunanlar') ?? const []));
     _okumaGunleri.addAll(_tercih?.getStringList('okuma_gunleri') ?? const []);
+    _kayitlilar.addAll((_tercih?.getStringList('kayitlilar') ?? const []).map(int.tryParse).whereType<int>());
   }
 
   /// Saklama olmadan (testler için).
@@ -23,6 +24,9 @@ class Profil extends ChangeNotifier {
   final Set<String> _okunanlar = {};
   final Set<String> _okumaGunleri = {};
   final Map<String, int> _bellekSayfa = {};
+
+  /// Kaydedilen (yer imi konan) günler; sınıftan bağımsız, eklenme sırasıyla.
+  final List<int> _kayitlilar = [];
 
   /// Seçilmemişse null: ilk açılışta sınıf seçimi gösterilir.
   int? get sinif => _sinif;
@@ -95,6 +99,39 @@ class Profil extends ChangeNotifier {
   }
 
   DateTime get simdi => _saat();
+
+  // --- kaydedilenler ---
+
+  List<int> get kayitlilar => List.unmodifiable(_kayitlilar.reversed);
+
+  bool kayitli(int gun) => _kayitlilar.contains(gun);
+
+  /// Kaydı açar/kapatır; yeni durumu döndürür.
+  bool kayitDegistir(int gun) {
+    final yeni = !_kayitlilar.remove(gun);
+    if (yeni) _kayitlilar.add(gun);
+    _tercih?.setStringList('kayitlilar', [for (final g in _kayitlilar) '$g']);
+    notifyListeners();
+    return yeni;
+  }
+
+  /// Ebeveyn bölümünden: bütün ilerleme ve kayıtlar silinir (sınıf ve yazı boyu kalır).
+  Future<void> ilerlemeyiSifirla() async {
+    _okunanlar.clear();
+    _okumaGunleri.clear();
+    _kayitlilar.clear();
+    _bellekSayfa.clear();
+    final t = _tercih;
+    if (t != null) {
+      for (final k in t.getKeys().where((k) => k.startsWith('sayfa_')).toList()) {
+        await t.remove(k);
+      }
+      await t.remove('okunanlar');
+      await t.remove('okuma_gunleri');
+      await t.remove('kayitlilar');
+    }
+    notifyListeners();
+  }
 }
 
 String gunAnahtari(DateTime t) =>

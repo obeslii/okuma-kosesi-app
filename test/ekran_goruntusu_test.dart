@@ -1,6 +1,6 @@
 // Gerçek içerikle ekran görüntüsü (telefon, açık katlanabilir, masa duruşu).
-// Yalnız elle: flutter test --tags ekran --update-goldens test/ekran_goruntusu_test.dart
-@Tags(['ekran'])
+// Yalnız elle: flutter test --tags screenshot --update-goldens test/ekran_goruntusu_test.dart
+@Tags(['screenshot'])
 library;
 
 import 'dart:io';
@@ -34,13 +34,16 @@ Future<void> resimleriYukle(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
-Future<void> ciz(WidgetTester t, Size boyut, List<DisplayFeature> f, Widget ekran) async {
-  t.view.physicalSize = boyut * 2;
-  t.view.devicePixelRatio = 2;
+Future<void> ciz(WidgetTester t, Size boyut, List<DisplayFeature> f, Widget ekran, {double oran = 2}) async {
+  t.view.physicalSize = boyut * oran;
+  t.view.devicePixelRatio = oran;
   addTearDown(t.view.reset);
   final p = Profil.bellek(saat: () => DateTime(2026, 12, 14, 19))..sinif = 2;
   p.bitir(1);
   p.bitir(2);
+  for (final g in [7, 3, 12, 25]) {
+    p.kayitDegistir(g);
+  }
   await t.pumpWidget(Kapsam(
     depo: Depo(paket: PlatformAssetBundle()),
     profil: p,

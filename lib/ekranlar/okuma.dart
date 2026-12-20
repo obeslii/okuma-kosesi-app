@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../duzen/katlanabilir.dart';
 import '../duzen/sayfalama.dart';
+import '../durum/profil.dart';
 import '../kapsam.dart';
 import '../tema.dart';
 import '../veri/modeller.dart';
@@ -139,6 +140,23 @@ class _OkuyucuState extends State<Okuyucu> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  void _kaydet() {
+    final yeni = Kapsam.of(context).profil.kayitDegistir(h.gun);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(yeni ? 'Kaydettiklerim’e eklendi 🔖' : 'Kaydettiklerim’den çıkarıldı'),
+        duration: const Duration(seconds: 2),
+      ));
+  }
+
+  Widget _kayitDugmesi(Profil p) => IconButton(
+        tooltip: p.kayitli(h.gun) ? 'Kaydedildi' : 'Kaydet',
+        icon: Icon(p.kayitli(h.gun) ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+            color: p.kayitli(h.gun) ? Renk.vurgu : null),
+        onPressed: _kaydet,
+      );
+
   void _sesBilgisi() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -248,6 +266,7 @@ class _OkuyucuState extends State<Okuyucu> {
                             right: 4,
                             top: 4,
                             child: Column(children: [
+                              _kayitDugmesi(p),
                               IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
                               IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
                             ]),
@@ -276,6 +295,7 @@ class _OkuyucuState extends State<Okuyucu> {
             titleTextStyle: kisa ? Theme.of(context).appBarTheme.titleTextStyle?.copyWith(fontSize: 16) : null,
             title: Text(h.baslik, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
+              _kayitDugmesi(p),
               IconButton(tooltip: 'Dinle', icon: const Icon(Icons.headphones_rounded), onPressed: _sesBilgisi),
               IconButton(tooltip: 'Yazı boyu', icon: const Icon(Icons.format_size_rounded), onPressed: _yaziAyari),
             ],

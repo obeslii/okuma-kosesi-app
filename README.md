@@ -8,4 +8,4 @@
 - Telefon, tablet ve **katlanabilir telefon** (kitap gibi açık / masa duruşu) düzenleri
 - Çevrimdışı, reklamsız, veri toplamaz
 
-Geliştirme notları: `CLAUDE.md`. Ekran görüntüleri: `test/ekran/` (`flutter test --tags ekran --update-goldens test/ekran_goruntusu_test.dart`).
+Geliştirme notları: `CLAUDE.md`. Ekran görüntüleri: `test/ekran/` (`flutter test --tags screenshot --update-goldens test/ekran_goruntusu_test.dart`).

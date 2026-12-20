@@ -60,4 +60,4 @@ Eksik resimler `araclar/eksik_gorseller.txt`. JSON'lar elle düzenlenmez.
 
 - Testte sahte `AssetBundle`, `AssetManifest.bin` için boş StandardMessageCodec haritası döndürmeli; yoksa `Image.asset` `errorBuilder`'a düşmeden hata fırlatır.
 - `Material`'a `shape` ile birlikte `borderRadius` verilmez (assert).
-- Ekran görüntüsü testi (`--tags ekran`) her testte yeni `PlatformAssetBundle` kullanır; `rootBundle` önbelleği önceki testin sahte saat bölgesinde takılıyor.
+- Ekran görüntüsü testi (`--tags screenshot`) her testte yeni `PlatformAssetBundle` kullanır; `rootBundle` önbelleği önceki testin sahte saat bölgesinde takılıyor.

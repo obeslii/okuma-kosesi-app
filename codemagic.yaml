@@ -1,0 +1,303 @@
+# Okuma Köşesi — Codemagic yayın hattı
+#
+# STANDART: D:\Claude\Eren_Claude\_standart\GELISTIRME_STANDARDI.md §5
+#
+# Sorumluluk ayrımı: hızlı geri bildirim (analiz, test, Android derleme) her
+# push'ta GitHub Actions'ta koşar. Burası yalnız YAYIN içindir: `v*` etiketiyle
+# tetiklenir, testleri koşar, imzalı paket üretir ve mağazanın test kanalına
+# yükler.
+#
+# Doldurulacak alanlar (<<...>>):
+#   Okuma Köşesi      görünen ad
+#   com.kapimacerasi.okumakosesi         Android paket adı = iOS bundle ID (ör. com.kapimacerasi.blokatolyesi)
+#   matematik_macerasi_app_store  App Store Connect entegrasyon adı (takımda ortak olabilir)
+#   Okuma Kosesi Türkçe harfsiz ad (Apple bundle-id kaydı için)
+#   okuma-kosesi-app          GitHub depo adı
+#   okuma_kosesi           küçük harf, alt çizgili kısa ad (ör. blok_atolyesi)
+#   <<APPLE_ID>>          App Store Connect'teki sayısal uygulama kimliği
+#   3.47.8    .github/workflows/ci.yml'deki FLUTTER_VERSION ile AYNI
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# KURULUM — Codemagic arayüzünde bir kez
+# ─────────────────────────────────────────────────────────────────────────────
+#  1) Uygulamayı "codemagic.yaml" moduyla ekle (Workflow Editor DEĞİL).
+#  2) App settings > Webhooks > "Update webhook" (yoksa etiket tetiklemez).
+#  3) Teams > Code signing identities > Android keystore: ad `okuma_kosesi_keystore`
+#  4) Environment variables:
+#       grup `google_play`: GCLOUD_SERVICE_ACCOUNT_CREDENTIALS (Secure, JSON'un tamamı)
+#       grup `ios_signing`: CERTIFICATE_PRIVATE_KEY (Secure; bir kez üret:
+#                           openssl genrsa -out cert_key.pem 2048 — YENİDEN ÜRETME)
+#  5) Integrations > Developer Portal: App Store Connect API anahtarı,
+#     ad `okuma_kosesi_app_store`
+#  6) Play'e İLK AAB elle yüklenir; sonrası otomatik.
+#  7) Servis hesabı JSON'u girilene kadar `publishing.google_play` yorumda kalsın
+#     (geçersiz değerle derleme hiç başlamaz).
+# ─────────────────────────────────────────────────────────────────────────────
+
+definitions:
+  ortak: &ortak
+    flutter: "3.47.8"   # sabit sürüm; stable/latest KULLANMA
+    java: 17
+    xcode: latest
+    cocoapods: default
+
+  hazirlik: &hazirlik
+    name: Bağımlılıkları çek
+    script: flutter pub get
+
+  dogrulama: &dogrulama
+    name: Analiz ve testler
+    script: |
+      # Testleri geçmemiş koddan yayın paketi üretilmez.
+      # golden/screenshot Mac'te font kırpması farklı olduğu için düşer; onların
+      # yeri GitHub Actions. simulasyon uzun sürer, elle koşulur.
+      # Etiket ifadesi boole seçicidir: virgül değil `||`.
+      # Bu liste ci.yml ve kos-testler.bat ile BİRLİKTE güncellenir.
+      flutter analyze
+      flutter test --exclude-tags "golden || screenshot || simulasyon"
+
+  # İzin beyaz listesi: boş = hiç izin yok (INTERNET dahil). Zorunlu bir izin
+  # gerekiyorsa buraya gerekçesiyle ekle, ör. 'USE_BIOMETRIC|USE_FINGERPRINT'.
+  izin_kapisi: &izin_kapisi
+    name: İzin kapısı (derlenmiş pakette)
+    script: |
+      set -e
+      AAB=build/app/outputs/bundle/release/app-release.aab
+      IZINLI='^$'   # örnek: '^$|USE_BIOMETRIC|USE_FINGERPRINT'
+      curl -sSL -o /tmp/bundletool.jar \
+        https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+      java -jar /tmp/bundletool.jar dump manifest --bundle="$AAB" > /tmp/manifest.xml
+      grep -oE '(targetSdkVersion|minSdkVersion|versionCode|versionName)="[^"]*"' /tmp/manifest.xml
+      # Standart §5.10: Play otomatik koruma minSdk >= 24 ister; Publishing'de düşmesin.
+      MIN_SDK_ALT_SINIR=24
+      MIN_SDK=$(grep -oE 'minSdkVersion="[0-9]+"' /tmp/manifest.xml | grep -oE '[0-9]+' | head -n1)
+      if [ -z "$MIN_SDK" ] || [ "$MIN_SDK" -lt "$MIN_SDK_ALT_SINIR" ]; then
+        echo "HATA: minSdkVersion='${MIN_SDK:-yok}' < $MIN_SDK_ALT_SINIR (Play otomatik koruma)"
+        exit 1
+      fi
+      IZINLER=$(grep -o 'android.permission.[A-Z_]*' /tmp/manifest.xml | sort -u || true)
+      KOTU=$(echo "$IZINLER" | grep -v -E "$IZINLI" || true)
+      if [ -n "$KOTU" ]; then
+        echo "HATA: beyaz liste dışı izin pakette: $KOTU"
+        exit 1
+      fi
+      echo "OK — izinler: ${IZINLER:-yok}"
+
+workflows:
+  # ───────────────────────────────────────────────────────────────────────────
+  android-release:
+    name: Okuma Köşesi Android — imzalı AAB → Play iç test
+    instance_type: mac_mini_m2   # ücretsiz planda Linux makine yok
+    max_build_duration: 60
+
+    environment:
+      <<: *ortak
+      groups:
+        - google_play
+      android_signing:
+        - okuma_kosesi_keystore
+      vars:
+        PAKET_ADI: "com.kapimacerasi.okumakosesi"
+
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v*"
+          include: true
+
+    scripts:
+      - *hazirlik
+      - *dogrulama
+
+      - name: key.properties üret
+        script: |
+          # build.gradle.kts imzayı key.properties'ten okur; Codemagic keystore'u
+          # geçici yola açıp bilgileri ortam değişkeni olarak verir.
+          cat > "$CM_BUILD_DIR/android/key.properties" <<EOF
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=$CM_KEYSTORE_PATH
+          EOF
+          echo "key.properties üretildi (parolalar günlüğe yazılmadı)"
+
+      - name: Build numarası = Play'deki en yüksek + 1
+        script: |
+          SON=$(google-play get-latest-build-number \
+            --package-name "$PAKET_ADI" \
+            --tracks internal alpha beta production 2>/dev/null || echo 0)
+          echo "Play'deki en yüksek build numarası: $SON"
+          echo "BUILD_NUMBER=$((SON + 1))" >> "$CM_ENV"
+
+      - name: AAB derle
+        script: |
+          flutter build appbundle --release --build-number="$BUILD_NUMBER"
+
+      - *izin_kapisi
+
+    artifacts:
+      - build/**/outputs/bundle/**/*.aab
+      - build/**/outputs/**/mapping.txt
+
+    publishing:
+      email:
+        recipients:
+          - okan.besli@gmail.com
+          - mob.app.dev.61@gmail.com
+        notify:
+          success: true
+          failure: true
+      # Servis hesabı JSON'u Codemagic'e girilince yorumdan çıkar.
+      # Üretime geçince: track: production + rollout_fraction: 0.1
+      # google_play:
+      #   credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+      #   track: internal
+      #   submit_as_draft: false
+
+  # ───────────────────────────────────────────────────────────────────────────
+  ios-release:
+    name: Okuma Köşesi iOS — imzalı IPA → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    # `integrations` iş akışı seviyesindedir; environment altında hata verir.
+    integrations:
+      app_store_connect: matematik_macerasi_app_store   # aynı Apple takımındaki uygulamalar tek entegrasyonu paylaşabilir
+
+    environment:
+      <<: *ortak
+      groups:
+        - ios_signing   # CERTIFICATE_PRIVATE_KEY
+      # `ios_signing:` bloğu BİLİNÇLİ OLARAK YOK: mevcut profil arar, bulamazsa
+      # derleme başlamadan düşer. İmzalama aşağıdaki adımda --create ile yapılır.
+      vars:
+        APP_STORE_APPLE_ID: "<<APPLE_ID>>"
+        PAKET_ADI: "com.kapimacerasi.okumakosesi"
+
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v*"
+          include: true
+
+    scripts:
+      - *hazirlik
+      - *dogrulama
+
+      - name: Kod imzalama dosyalarını al
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          keychain initialize
+          if [ -z "$CERTIFICATE_PRIVATE_KEY" ]; then
+            echo "HATA: CERTIFICATE_PRIVATE_KEY tanımlı değil."
+            echo "Codemagic > okuma-kosesi-app > Environment variables: 'ios_signing' grubuna"
+            echo "bu adla, Secure işaretli olarak RSA özel anahtarını ekle."
+            exit 1
+          fi
+          # Paket kimliği Apple Developer'da kayıtlı değilse oluştur.
+          if ! app-store-connect bundle-ids list \
+                --bundle-id-identifier "$PAKET_ADI" --strict-match-identifier \
+                | grep -q "$PAKET_ADI"; then
+            app-store-connect bundle-ids create "$PAKET_ADI" \
+              --name "Okuma Kosesi" --platform IOS
+          fi
+          # Anahtar Codemagic arayüzüne yapıştırılırken satır sonları
+          # kaybolabiliyor ("not valid" hatası). Değer dosyaya yazılırken PEM
+          # yeniden biçimlenir; base64 olarak girilmişse çözülür.
+          KEY_FILE=/tmp/cert_key.pem
+          if printf '%s' "$CERTIFICATE_PRIVATE_KEY" | grep -q "BEGIN"; then
+            printf '%s\n' "$CERTIFICATE_PRIVATE_KEY" | python3 -c '
+          import re, sys, textwrap
+          s = sys.stdin.read().strip()
+          m = re.search(r"-----BEGIN ([A-Z ]+)-----(.*?)-----END \1-----", s, re.S)
+          if not m:
+              sys.exit("HATA: CERTIFICATE_PRIVATE_KEY eksik: BEGIN/END satirlari birlikte bulunamadi.")
+          body = "".join(m.group(2).split())
+          print("-----BEGIN %s-----" % m.group(1))
+          print("\n".join(textwrap.wrap(body, 64)))
+          print("-----END %s-----" % m.group(1))
+          ' > "$KEY_FILE"
+          else
+            printf '%s' "$CERTIFICATE_PRIVATE_KEY" | tr -d '[:space:]' \
+              | base64 --decode > "$KEY_FILE" \
+              || { echo "HATA: CERTIFICATE_PRIVATE_KEY ne PEM ne base64."; exit 1; }
+          fi
+          chmod 600 "$KEY_FILE"
+          # Değer PEM de olsa, yalnızca base64 gövdesi (DER) de olsa tek biçime
+          # getir: PKCS#8 PEM. Araç yalnızca "-----BEGIN" ile başlayan değeri
+          # kabul ediyor. Anahtarın içeriği ASLA günlüğe yazılmaz.
+          openssl pkey -in "$KEY_FILE" -out "$KEY_FILE.norm" 2>/dev/null \
+            || openssl pkey -inform DER -in "$KEY_FILE" -out "$KEY_FILE.norm" 2>/dev/null \
+            || { echo "HATA: CERTIFICATE_PRIVATE_KEY geçerli bir özel anahtar değil."; rm -f "$KEY_FILE"; exit 1; }
+          grep -q "^-----BEGIN" "$KEY_FILE.norm" \
+            || { echo "HATA: anahtar PEM biçimine çevrilemedi."; rm -f "$KEY_FILE" "$KEY_FILE.norm"; exit 1; }
+          echo "anahtar türü: $(openssl pkey -in "$KEY_FILE.norm" -noout -text | head -1)"
+          CERTIFICATE_PRIVATE_KEY="$(cat "$KEY_FILE.norm")"
+          export CERTIFICATE_PRIVATE_KEY
+          rm -f "$KEY_FILE" "$KEY_FILE.norm"
+          app-store-connect fetch-signing-files "$PAKET_ADI" \
+            --type IOS_APP_STORE \
+            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles
+          security find-identity -v -p codesigning || true
+
+      - name: CocoaPods
+        script: find . -name "Podfile" -execdir pod install \;
+
+      - name: Build numarası = TestFlight'taki en yüksek + 1
+        script: |
+          SON=$(app-store-connect get-latest-testflight-build-number \
+            "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          echo "BUILD_NUMBER=$((SON + 1))" >> "$CM_ENV"
+
+      - name: Info.plist denetimi
+        script: |
+          # Yoksa her yükleme TestFlight'ta "Missing Compliance"da takılır.
+          /usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" ios/Runner/Info.plist \
+            || { echo "HATA: ITSAppUsesNonExemptEncryption=false eksik"; exit 1; }
+
+      - name: IPA derle
+        script: |
+          flutter build ipa --release \
+            --build-number="$BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist
+
+      - name: Paketi doğrula
+        script: |
+          # Standart §5.10: ASC 90068 düşük dağıtım hedefini reddeder (alt sınır 13,
+          # Nisan 2027'den 15; organizasyon değeri 15). Okunamazsa da dur.
+          # Değer depodaki meta-veri kilit testiyle aynı tutulur (§7).
+          MIN_IOS_ALT_SINIR=15
+          IPA=$(ls build/ios/ipa/*.ipa | head -n1)
+          ACIK=$(mktemp -d)
+          unzip -q "$IPA" 'Payload/*.app/Info.plist' -d "$ACIK"
+          PLIST=$(ls "$ACIK"/Payload/*.app/Info.plist | head -n1)
+          MIN_IOS=$(plutil -extract MinimumOSVersion raw -o - "$PLIST" 2>/dev/null || true)
+          MIN_IOS_ANA=$(echo "$MIN_IOS" | grep -oE '^[0-9]+' || true)
+          if [ -z "$MIN_IOS_ANA" ] || [ "$MIN_IOS_ANA" -lt "$MIN_IOS_ALT_SINIR" ]; then
+            echo "HATA: MinimumOSVersion='${MIN_IOS:-yok}' < $MIN_IOS_ALT_SINIR (ASC 90068)"
+            exit 1
+          fi
+          echo "MinimumOSVersion $MIN_IOS >= $MIN_IOS_ALT_SINIR"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      email:
+        recipients:
+          - okan.besli@gmail.com
+          - mob.app.dev.61@gmail.com
+        notify:
+          success: true
+          failure: true
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false   # incelemeye gönderme Okan'ın onayıyla, elle

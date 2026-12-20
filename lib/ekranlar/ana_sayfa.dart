@@ -4,6 +4,9 @@ import '../duzen/katlanabilir.dart';
 import '../kapsam.dart';
 import '../tema.dart';
 import '../veri/modeller.dart';
+import 'arama.dart';
+import 'ebeveyn.dart';
+import 'kaydedilenler.dart';
 import 'okuma.dart';
 import 'sinif_secimi.dart';
 import 'takvim.dart';
@@ -48,11 +51,28 @@ class _Govde extends StatelessWidget {
         actions: [
           _SinifRozeti(sinif: sinif),
           IconButton(
-            tooltip: 'Okuma takvimi',
-            icon: const Icon(Icons.calendar_month_rounded),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TakvimEkrani())),
+            tooltip: 'Hikâye ara',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => _ac(context, const AramaEkrani()),
           ),
-          const SizedBox(width: 4),
+          PopupMenuButton<Widget>(
+            tooltip: 'Menü',
+            onSelected: (e) => _ac(context, e),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: KaydedilenlerEkrani(),
+                child: ListTile(leading: Icon(Icons.bookmark_rounded), title: Text('Kaydettiklerim')),
+              ),
+              PopupMenuItem(
+                value: TakvimEkrani(),
+                child: ListTile(leading: Icon(Icons.calendar_month_rounded), title: Text('Okuma takvimi')),
+              ),
+              PopupMenuItem(
+                value: EbeveynEkrani(),
+                child: ListTile(leading: Icon(Icons.family_restroom_rounded), title: Text('Ebeveynler için')),
+              ),
+            ],
+          ),
         ],
       ),
       body: duzen.tur == DuzenTuru.kitap
@@ -71,6 +91,9 @@ class _Govde extends StatelessWidget {
     );
   }
 }
+
+void _ac(BuildContext context, Widget ekran) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ekran));
 
 class _SinifRozeti extends StatelessWidget {
   const _SinifRozeti({required this.sinif});
@@ -121,6 +144,21 @@ class _Ozet extends StatelessWidget {
             Expanded(child: _Sayac(ikon: '📚', deger: '$okunan / $toplam', etiket: 'hikâye okundu')),
           ],
         ),
+        if (p.kayitlilar.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Material(
+            color: Renk.kart,
+            borderRadius: BorderRadius.circular(16),
+            child: ListTile(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              leading: const Text('🔖', style: TextStyle(fontSize: 24)),
+              title: const Text('Kaydettiklerim', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text('${p.kayitlilar.length} hikâye'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _ac(context, const KaydedilenlerEkrani()),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -250,7 +288,7 @@ class _Haftalar extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final g in gunler) SizedBox(width: gen, child: _GunKarti(gun: g, bugun: g.no == bugun)),
+              for (final g in gunler) SizedBox(width: gen, child: GunKarti(gun: g, bugun: g.no == bugun)),
             ],
           );
         }),
@@ -261,14 +299,17 @@ class _Haftalar extends StatelessWidget {
   }
 }
 
-class _GunKarti extends StatelessWidget {
-  const _GunKarti({required this.gun, required this.bugun});
+/// Kitaplıkta ve Kaydettiklerim'de bir günün kartı.
+class GunKarti extends StatelessWidget {
+  const GunKarti({super.key, required this.gun, required this.bugun});
   final GunOzeti gun;
   final bool bugun;
 
   @override
   Widget build(BuildContext context) {
-    final okundu = Kapsam.of(context).profil.okundu(gun.no);
+    final p = Kapsam.of(context).profil;
+    final okundu = p.okundu(gun.no);
+    final kayitli = p.kayitli(gun.no);
     return Material(
       color: okundu ? Renk.yesilAcik : Renk.kart,
       clipBehavior: Clip.antiAlias,
@@ -284,6 +325,8 @@ class _GunKarti extends StatelessWidget {
             Stack(
               children: [
                 AspectRatio(aspectRatio: 3 / 2, child: Kapak(gun: gun)),
+                if (kayitli)
+                  const Positioned(left: 6, top: 2, child: Text('🔖', style: TextStyle(fontSize: 22))),
                 if (okundu)
                   const Positioned(
                     right: 6,
