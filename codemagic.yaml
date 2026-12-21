@@ -99,11 +99,13 @@ workflows:
       vars:
         PAKET_ADI: "com.kapimacerasi.okumakosesi"
 
+    # Android şimdilik yerelden (is.sh play) yükleniyor; keystore/google_play
+    # grupları Codemagic'e eklenince desen tekrar "v*" yapılır.
     triggering:
       events:
         - tag
       tag_patterns:
-        - pattern: "v*"
+        - pattern: "android-v*"
           include: true
 
     scripts:
