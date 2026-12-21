@@ -14,7 +14,7 @@
 #   Okuma Kosesi Türkçe harfsiz ad (Apple bundle-id kaydı için)
 #   okuma-kosesi-app          GitHub depo adı
 #   okuma_kosesi           küçük harf, alt çizgili kısa ad (ör. blok_atolyesi)
-#   <<APPLE_ID>>          App Store Connect'teki sayısal uygulama kimliği
+#   6850169998          App Store Connect'teki sayısal uygulama kimliği
 #   3.47.8    .github/workflows/ci.yml'deki FLUTTER_VERSION ile AYNI
 #
 # ─────────────────────────────────────────────────────────────────────────────
@@ -172,7 +172,7 @@ workflows:
       # `ios_signing:` bloğu BİLİNÇLİ OLARAK YOK: mevcut profil arar, bulamazsa
       # derleme başlamadan düşer. İmzalama aşağıdaki adımda --create ile yapılır.
       vars:
-        APP_STORE_APPLE_ID: "<<APPLE_ID>>"
+        APP_STORE_APPLE_ID: "6850169998"
         PAKET_ADI: "com.kapimacerasi.okumakosesi"
 
     triggering:
